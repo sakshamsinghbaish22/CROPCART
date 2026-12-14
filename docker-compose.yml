@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: cropcart-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cropcart}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cropcart}
+      POSTGRES_DB: ${POSTGRES_DB:-cropcart}
+    ports:
+      - "5432:5432"
+    volumes:
+      - cropcart_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cropcart} -d ${POSTGRES_DB:-cropcart}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cropcart-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SECRET_KEY: ${SECRET_KEY:-cropcart-dev-secret-change-in-production-9f8e7d6c5b4a}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cropcart}:${POSTGRES_PASSWORD:-cropcart}@db:5432/${POSTGRES_DB:-cropcart}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /app/storage
+    ports:
+      - "8000:8000"
+    volumes:
+      - cropcart_storage:/app/storage
+    command: >
+      sh -c "alembic upgrade head && python scripts/seed_db.py --if-empty && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: cropcart-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  cropcart_pgdata:
+  cropcart_storage:
