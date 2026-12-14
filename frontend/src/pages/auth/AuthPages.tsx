@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, Sprout, ShoppingBag, ArrowRight } from 'lucide-react';
+import { Building2, Sprout, ShoppingBag, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { MainLayout } from '../../components/layout/AppShells';
 import { Badge, Button, Card } from '../../components/ui/Primitives';
@@ -16,7 +16,10 @@ const loginSchema = z.object({
 
 const registerSchema = z.object({
   full_name: z.string().min(2, 'Full name is required'),
-  phone: z.string().regex(/^(?:\+91|91|0)?[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
+  phone: z
+    .string()
+    .transform((v) => v.replace(/[\s\-()]/g, ''))
+    .pipe(z.string().regex(/^(?:\+91|91|0)?[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number')),
   email: z.string().email('Enter a valid email').optional().or(z.literal('')),
   password: z.string().min(8, 'Password must be at least 8 characters'),
   role: z.enum(['buyer', 'farmer']),
@@ -38,6 +41,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [errorMsg, setErrorMsg] = useState('');
+  const [showRegPw, setShowRegPw] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [selectedDemo, setSelectedDemo] = useState<string | null>(null);
 
   const {
     register,
@@ -48,16 +54,27 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
+  const navigateByRole = (user: { role: string }) => {
+    if (user.role === 'farmer') navigate('/farmer/dashboard');
+    else if (user.role === 'admin') navigate('/admin/dashboard');
+    else navigate('/buyer/dashboard');
+  };
+
   const onSubmit = async (vals: z.infer<typeof loginSchema>) => {
     setErrorMsg('');
     try {
-      const user = await login(vals.identifier, vals.password);
+      const user = await login(vals.identifier.trim(), vals.password);
       showToast(`Welcome back, ${user.full_name}`, 'success');
-      if (user.role === 'farmer') navigate('/farmer/dashboard');
-      else if (user.role === 'admin') navigate('/admin/dashboard');
-      else navigate('/buyer/dashboard');
+      navigateByRole(user);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Login failed.');
+      const msg = err.message || 'Login failed.';
+      if (msg.toLowerCase().includes('invalid credentials')) {
+        setErrorMsg(
+          'No matching account found or incorrect password. If you are new to CropCart, click "Create an account" below to register—or select a Demo Account preset.'
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     }
   };
 
@@ -93,12 +110,23 @@ export function LoginPage() {
               <label className="block text-sm font-semibold text-cc-text mb-1.5" htmlFor="login-pw">
                 Password
               </label>
-              <input
-                id="login-pw"
-                type="password"
-                {...register('password')}
-                className="w-full h-11 px-3.5 rounded-xl border border-cc-border text-sm focus:outline-none focus:ring-2 focus:ring-cc-primary"
-              />
+              <div className="relative">
+                <input
+                  id="login-pw"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  {...register('password')}
+                  className="w-full h-11 pl-3.5 pr-11 rounded-xl border border-cc-border text-sm focus:outline-none focus:ring-2 focus:ring-cc-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-cc-muted hover:text-cc-text hover:bg-cc-soft"
+                >
+                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
             </div>
 
@@ -109,20 +137,29 @@ export function LoginPage() {
 
           {/* Development Demo Account Selector */}
           <div className="mt-6 pt-5 border-t border-cc-border">
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold uppercase tracking-wider text-cc-muted">Demo Accounts (Dev)</span>
-              <Badge tone="yellow">Seeded</Badge>
+              <Badge tone="yellow">Password: CropCart@2026</Badge>
             </div>
+            <p className="text-xs text-cc-muted mb-2.5">
+              Click a preset below to fill credentials, then click <strong>Sign In</strong>:
+            </p>
             <div className="grid grid-cols-2 gap-2">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.id}
                   type="button"
                   onClick={() => {
-                    setValue('identifier', acc.id);
-                    setValue('password', 'CropCart@2026');
+                    setErrorMsg('');
+                    setSelectedDemo(acc.id);
+                    setValue('identifier', acc.id, { shouldValidate: true, shouldDirty: true });
+                    setValue('password', 'CropCart@2026', { shouldValidate: true, shouldDirty: true });
                   }}
-                  className="text-left p-2.5 rounded-xl border border-cc-border hover:bg-cc-soft text-xs transition-colors"
+                  className={`text-left p-2.5 rounded-xl border text-xs transition-colors ${
+                    selectedDemo === acc.id
+                      ? 'border-cc-primary bg-cc-soft ring-2 ring-cc-primary/20'
+                      : 'border-cc-border hover:bg-cc-soft'
+                  }`}
                 >
                   <div className="font-bold text-cc-primary">{acc.label}</div>
                   <div className="text-[11px] text-cc-muted truncate">{acc.role} preset</div>
@@ -149,6 +186,7 @@ export function RegisterPage() {
   const [params] = useSearchParams();
   const { showToast } = useToast();
   const [errorMsg, setErrorMsg] = useState('');
+  const [showRegPw, setShowRegPw] = useState(false);
 
   const initialRole = params.get('role') === 'farmer' ? 'farmer' : 'buyer';
 
@@ -298,7 +336,17 @@ export function RegisterPage() {
 
             <div>
               <label className="block text-sm font-semibold mb-1" htmlFor="reg-pw">Password (min 8 chars)</label>
-              <input id="reg-pw" type="password" {...register('password')} className="w-full h-11 px-3.5 rounded-xl border border-cc-border text-sm" />
+              <div className="relative">
+                <input id="reg-pw" type={showRegPw ? 'text' : 'password'} autoComplete="new-password" {...register('password')} className="w-full h-11 pl-3.5 pr-11 rounded-xl border border-cc-border text-sm" />
+                <button
+                  type="button"
+                  onClick={() => setShowRegPw((v) => !v)}
+                  aria-label={showRegPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-cc-muted hover:text-cc-text hover:bg-cc-soft"
+                >
+                  {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
             </div>
 

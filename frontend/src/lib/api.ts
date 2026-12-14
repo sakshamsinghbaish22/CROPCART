@@ -46,7 +46,13 @@ async function request<T>(
     credentials: 'include',
   });
 
-  if (resp.status === 401 && !options.skipAuthRefresh && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
+  if (
+    resp.status === 401 &&
+    !options.skipAuthRefresh &&
+    !path.includes('/auth/login') &&
+    !path.includes('/auth/refresh') &&
+    Boolean(getCookie('cropcart_csrf_token'))
+  ) {
     const refreshed = await fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
