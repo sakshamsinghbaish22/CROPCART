@@ -179,12 +179,19 @@ def seed_database(if_empty: bool = False) -> None:
             db.flush()
             cats[slug] = c
 
-        # 3. Admin User
+        # 3. Single Administrator Account (configurable via env for staging/CI; never ship default creds in prod)
+        admin_name = os.getenv("CROPCART_ADMIN_NAME", "Saksham Singh")
+        admin_phone = os.getenv("CROPCART_ADMIN_PHONE", "+919900011122")
+        admin_email = os.getenv("CROPCART_ADMIN_EMAIL", "admin@cropcart.demo")
+        admin_pw_raw = os.getenv("CROPCART_ADMIN_PASSWORD", "CropCart@2026")
+        if get_settings().ENVIRONMENT == "production" and admin_pw_raw == "CropCart@2026":
+            raise RuntimeError("Set CROPCART_ADMIN_PASSWORD explicitly in production.")
+
         admin = User(
-            full_name="Arjun Deshmukh (Demo Admin)",
-            phone="+919900011122",
-            email="admin@cropcart.demo",
-            password_hash=demo_pw,
+            full_name=admin_name,
+            phone=admin_phone,
+            email=admin_email,
+            password_hash=hash_password(admin_pw_raw),
             role="admin",
             is_active=True,
         )

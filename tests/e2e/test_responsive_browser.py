@@ -146,11 +146,14 @@ def test_responsive_and_browser_e2e(live_servers):
                 ctx.close()
 
             # 4. Admin Portal Check (Desktop & Android)
+            admin_ident = os.getenv("CROPCART_TEST_ADMIN_ID", "admin@cropcart.demo")
+            admin_pw = os.getenv("CROPCART_TEST_ADMIN_PASSWORD", "CropCart@2026")
             for vp_name, w, h in [("desktop", 1440, 900), ("android", 360, 800)]:
                 ctx = browser.new_context(viewport={"width": w, "height": h})
                 page = ctx.new_page()
                 page.goto(f"{base_url}/login", wait_until="networkidle")
-                page.get_by_text("Admin (Arjun)").click()
+                page.fill("#login-id", admin_ident)
+                page.fill("#login-pw", admin_pw)
                 page.get_by_role("button", name="Sign In").click()
                 page.wait_for_url("**/admin/dashboard")
                 for route in ["/admin/dashboard", "/admin/verifications", "/admin/moderation", "/admin/finance"]:

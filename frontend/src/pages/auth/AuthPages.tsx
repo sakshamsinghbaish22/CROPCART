@@ -33,7 +33,6 @@ const DEMO_ACCOUNTS = [
   { label: 'Farmer (Ramesh)', id: 'ramesh.farmer@cropcart.demo', role: 'Farmer' },
   { label: 'Consumer (Ananya)', id: 'ananya.buyer@cropcart.demo', role: 'Buyer' },
   { label: 'Business (Spice Garden)', id: 'spicegarden.b2b@cropcart.demo', role: 'B2B' },
-  { label: 'Admin (Arjun)', id: 'admin@cropcart.demo', role: 'Admin' },
 ];
 
 export function LoginPage() {
@@ -144,7 +143,7 @@ export function LoginPage() {
             <p className="text-xs text-cc-muted mb-2.5">
               Click a preset below to fill credentials, then click <strong>Sign In</strong>:
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.id}
@@ -166,6 +165,9 @@ export function LoginPage() {
                 </button>
               ))}
             </div>
+            <p className="mt-2.5 text-[11px] text-cc-muted">
+              Administrator (Saksham Singh): sign in above using your dedicated admin mobile/email and password.
+            </p>
           </div>
 
           <p className="mt-6 text-center text-sm text-cc-muted">

@@ -248,8 +248,8 @@ def toggle_user_suspension(
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
-    if target.id == current_user.id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot suspend yourself.")
+    if target.id == current_user.id or target.role == "admin":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot suspend the sole administrator.")
 
     target.is_suspended = payload.suspend
     target.suspension_reason = payload.reason if payload.suspend else None

@@ -72,7 +72,7 @@ In production (`ENVIRONMENT=production`), **do not** run demo seed credentials; 
 | **Farmer (Pending)** | `sita.pending@cropcart.demo` | `+919811199887` | Pending verification queue sample |
 | **Consumer Buyer** | `ananya.buyer@cropcart.demo` | `+919820011223` | Individual consumer (Mumbai) |
 | **Business Buyer** | `spicegarden.b2b@cropcart.demo` | `+919820044556` | Restaurant / Bulk buyer |
-| **Administrator** | `admin@cropcart.demo` | `+919900011122` | Full verification, moderation & ledger access |
+| **Administrator (Sole Admin)** | `Saksham Singh` (`CROPCART_ADMIN_EMAIL` / dev default `admin@cropcart.demo`) | Configured via env / local DB | Sole admin account for verification, moderation & ledger access |
 
 ---
 

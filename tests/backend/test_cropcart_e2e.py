@@ -530,6 +530,17 @@ def test_full_cropcart_journeys_1_to_12(test_env):
     assert anon.get(f"/api/v1/storage/private/verification/{doc_id}").status_code == 401
     # Cookie-authenticated state change without CSRF header is blocked (403)
     assert client.post("/api/v1/cart/items", json={"product_id": p1["id"], "quantity": 2}).status_code == 403
+    # Public registration as admin is blocked, and DB enforces strictly one admin account
+    assert anon.post("/api/v1/auth/register", json={"full_name": "Rogue Admin", "phone": "+919899999999", "password": "Password@123", "role": "admin"}).status_code == 422
+    from sqlalchemy.exc import IntegrityError
+    db = test_env()
+    try:
+        db.add(User(full_name="Second Admin", phone="+919899999998", password_hash=hash_password("Pass@1234"), role="admin"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()
     # Farmer 2 cannot modify Farmer 1's product
     assert client.patch(f"/api/v1/farmer/products/{p1['id']}", headers=_auth_headers(f2_token), json={"price_per_unit": 1}).status_code == 404
 
