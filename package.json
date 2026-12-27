@@ -1,0 +1,17 @@
+{
+  "name": "cropcart",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CropCart — Fresh from Farms. Direct to You. Full-stack monorepo scripts.",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "python3 -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint",
+    "test": "npm --prefix frontend test && python3 -m pytest tests/backend -v",
+    "migrate": "python3 -m alembic -c backend/alembic.ini upgrade head",
+    "seed": "python3 scripts/seed_db.py --if-empty"
+  }
+}
