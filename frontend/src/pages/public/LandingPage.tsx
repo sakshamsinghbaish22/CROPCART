@@ -14,11 +14,13 @@ import {
   Truck,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { MainLayout } from '../../components/layout/AppShells';
 import { ProductCard, ProductItem } from '../../components/ui/ProductCard';
 import { Badge, Button, Card, Skeleton } from '../../components/ui/Primitives';
 
 export function LandingPage() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -72,6 +74,12 @@ export function LandingPage() {
             </form>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to={user?.role === 'farmer' ? '/farmer/dashboard' : '/login?role=farmer&next=/farmer/dashboard'}
+                className="min-h-[44px] px-4 rounded-xl bg-white text-cc-primary hover:bg-cc-soft text-sm font-bold inline-flex items-center gap-2 transition-colors shadow-sm"
+              >
+                Farmer Dashboard
+              </Link>
               <Link
                 to="/register?role=farmer"
                 className="min-h-[44px] px-4 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-sm font-semibold inline-flex items-center gap-2 transition-colors"

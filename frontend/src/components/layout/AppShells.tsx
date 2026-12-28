@@ -150,6 +150,12 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
             <NavLink to="/categories" className={({ isActive }) => `px-3 py-2 rounded-xl ${isActive ? 'bg-cc-soft text-cc-primary font-semibold' : 'hover:bg-cc-soft'}`}>Categories</NavLink>
             <NavLink to="/farmers" className={({ isActive }) => `px-3 py-2 rounded-xl ${isActive ? 'bg-cc-soft text-cc-primary font-semibold' : 'hover:bg-cc-soft'}`}>Farmers</NavLink>
             <NavLink to="/ai-features" className={({ isActive }) => `px-3 py-2 rounded-xl ${isActive ? 'bg-cc-soft text-cc-primary font-semibold' : 'hover:bg-cc-soft'}`}>AI</NavLink>
+            <NavLink
+              to={user?.role === 'farmer' ? '/farmer/dashboard' : '/login?role=farmer&next=/farmer/dashboard'}
+              className={({ isActive }) => `px-3 py-2 rounded-xl ${isActive ? 'bg-cc-soft text-cc-primary font-semibold' : 'hover:bg-cc-soft'}`}
+            >
+              Farmer Dashboard
+            </NavLink>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -257,6 +263,13 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
               <Link to="/categories" onClick={() => setMobileMenu(false)} className="px-3 py-2.5 rounded-xl bg-cc-soft">Categories</Link>
               <Link to="/farmers" onClick={() => setMobileMenu(false)} className="px-3 py-2.5 rounded-xl bg-cc-soft">Farmers</Link>
               <Link to="/ai-features" onClick={() => setMobileMenu(false)} className="px-3 py-2.5 rounded-xl bg-cc-soft">AI Features</Link>
+              <Link
+                to={user?.role === 'farmer' ? '/farmer/dashboard' : '/login?role=farmer&next=/farmer/dashboard'}
+                onClick={() => setMobileMenu(false)}
+                className="col-span-2 px-3 py-2.5 rounded-xl bg-cc-soft text-cc-primary font-semibold"
+              >
+                Farmer Dashboard
+              </Link>
               {user ? (
                 <>
                   <Link to={dashboardPath} onClick={() => setMobileMenu(false)} className="px-3 py-2.5 rounded-xl bg-cc-primary text-white font-semibold">Dashboard</Link>

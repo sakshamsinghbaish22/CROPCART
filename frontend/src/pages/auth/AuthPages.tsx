@@ -38,11 +38,14 @@ const DEMO_ACCOUNTS = [
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { showToast } = useToast();
   const [errorMsg, setErrorMsg] = useState('');
-  const [showRegPw, setShowRegPw] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [selectedDemo, setSelectedDemo] = useState<string | null>(null);
+
+  const requestedNext = params.get('next');
+  const requestedFarmer = params.get('role') === 'farmer';
 
   const {
     register,
@@ -53,8 +56,18 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
+  React.useEffect(() => {
+    if (requestedFarmer) {
+      setSelectedDemo('ramesh.farmer@cropcart.demo');
+      setValue('identifier', 'ramesh.farmer@cropcart.demo', { shouldDirty: true });
+      setValue('password', 'CropCart@2026', { shouldDirty: true });
+    }
+  }, [requestedFarmer, setValue]);
+
   const navigateByRole = (user: { role: string }) => {
-    if (user.role === 'farmer') navigate('/farmer/dashboard');
+    if (requestedNext && requestedNext.startsWith(`/${user.role}`)) {
+      navigate(requestedNext);
+    } else if (user.role === 'farmer') navigate('/farmer/dashboard');
     else if (user.role === 'admin') navigate('/admin/dashboard');
     else navigate('/buyer/dashboard');
   };

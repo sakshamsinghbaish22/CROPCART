@@ -4,15 +4,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   AlertTriangle,
+  ArrowRight,
   Camera,
   CheckCircle2,
+  ClipboardList,
   FileUp,
   IndianRupee,
+  MapPin,
+  MessageSquare,
   Package,
   PlusCircle,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
   Upload,
+  Warehouse,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -31,45 +37,105 @@ import { useToast } from '../../components/ui/Toast';
 
 export function FarmerDashboardPage() {
   const { user } = useAuth();
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+
   const { data, isLoading } = useQuery({
     queryKey: ['farmer-dashboard'],
     queryFn: () => api.get<any>('/farmer/dashboard'),
   });
 
+  const quickTransitionMut = useMutation({
+    mutationFn: ({ id, next_status, note }: { id: number; next_status: string; note: string }) =>
+      api.post(`/orders/${id}/transition`, { next_status, note }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['farmer-dashboard'] });
+      qc.invalidateQueries({ queryKey: ['farmer-orders'] });
+      showToast('Order status updated!', 'success');
+    },
+    onError: (err: any) => showToast(err.message || 'Unable to update order', 'error'),
+  });
+
+  const showChecklist =
+    data && (!data.onboarding_completed || data.verification_status !== 'verified' || data.total_products === 0);
+
   return (
-    <PortalLayout role="farmer" title="Farmer Home">
+    <PortalLayout role="farmer" title="Farmer Dashboard">
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-2xl font-extrabold text-cc-text">Namaste, {user?.full_name}</h2>
-              {data && <StatusBadge status={data.verification_status} />}
+        {/* Hero Header */}
+        <Card className="p-5 sm:p-6 bg-gradient-to-r from-cc-primary to-cc-primary-dark text-white border-0">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  Namaste, {user?.full_name}
+                </h2>
+                {data && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                    <ShieldCheck className="w-3.5 h-3.5 text-cc-accent" />
+                    {data.verification_status === 'verified'
+                      ? 'Verified Farmer'
+                      : `Verification: ${data.verification_status.replace(/_/g, ' ')}`}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-white/85 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{data?.farm_name || 'Your CropCart Farm Storefront'}</span>
+                {data?.location_label && (
+                  <span className="inline-flex items-center gap-1 text-white/80">
+                    <MapPin className="w-3.5 h-3.5 text-cc-accent" /> {data.location_label}
+                    {data.pincode ? ` (${data.pincode})` : ''}
+                  </span>
+                )}
+              </p>
             </div>
-            <p className="text-sm text-cc-muted mt-0.5">Manage your farm produce, incoming buyer orders, and payouts.</p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link to="/farmer/products/new">
+                <Button variant="accent" size="lg">
+                  <PlusCircle className="w-4 h-4" /> Add Product
+                </Button>
+              </Link>
+              <Link to="/farmer/inventory">
+                <Button variant="outline" size="lg" className="bg-white/10 text-white border-white/25 hover:bg-white/20">
+                  <Warehouse className="w-4 h-4" /> Update Stock
+                </Button>
+              </Link>
+            </div>
           </div>
-          <Link to="/farmer/products/new">
-            <Button size="lg"><PlusCircle className="w-4 h-4" /> Add Product</Button>
-          </Link>
-        </div>
+        </Card>
 
-        {data && !data.onboarding_completed && (
-          <Card className="p-4 border-amber-300 bg-amber-50 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-amber-950">
-              <strong>Finish Farm Setup:</strong> Complete your farm profile and PIN serviceability to publish listings.
+        {/* Setup Progress Checklist (when incomplete) */}
+        {showChecklist && (
+          <Card className="p-5 space-y-3 border-amber-200 bg-amber-50/50">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-sm text-cc-text">Farm Storefront Readiness</h3>
+              <span className="text-xs text-cc-muted">Complete all steps for full marketplace visibility</span>
             </div>
-            <Link to="/farmer/onboarding"><Button size="sm">Complete Onboarding</Button></Link>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+              {[
+                { label: '1. Farm Profile', done: Boolean(data.onboarding_completed), to: '/farmer/onboarding' },
+                { label: '2. Docs Uploaded', done: Boolean(data.has_documents), to: '/farmer/verification' },
+                { label: '3. Admin Verified', done: data.verification_status === 'verified', to: '/farmer/verification' },
+                { label: '4. First Listing', done: (data.total_products ?? 0) > 0, to: '/farmer/products/new' },
+              ].map((step) => (
+                <Link
+                  key={step.label}
+                  to={step.to}
+                  className={`p-3 rounded-xl border flex items-center justify-between font-semibold transition-colors ${
+                    step.done
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-white border-cc-border text-cc-text hover:border-cc-primary'
+                  }`}
+                >
+                  <span>{step.label}</span>
+                  <CheckCircle2 className={`w-4 h-4 ${step.done ? 'text-emerald-600' : 'text-cc-muted/40'}`} />
+                </Link>
+              ))}
+            </div>
           </Card>
         )}
 
-        {data && data.verification_status !== 'verified' && (
-          <Card className="p-4 border-sky-200 bg-sky-50 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-sky-950">
-              <strong>Verification Status ({data.verification_status.replace(/_/g, ' ')}):</strong> Submit farm documents in the Verification Centre for Verified Farmer status.
-            </div>
-            <Link to="/farmer/verification"><Button size="sm" variant="outline">Open Verification Centre</Button></Link>
-          </Card>
-        )}
-
+        {/* KPI Grid */}
         {isLoading ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)}
@@ -77,48 +143,267 @@ export function FarmerDashboardPage() {
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="p-5">
-              <div className="text-xs font-semibold text-cc-muted">Active Products</div>
-              <div className="font-display text-2xl font-extrabold text-cc-primary mt-1 tabular-nums">{data?.active_products ?? 0}</div>
-              <div className="text-xs text-cc-muted mt-1">{data?.total_products ?? 0} total listed</div>
+              <div className="text-xs font-semibold text-cc-muted">Active Listings</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-cc-primary mt-1 tabular-nums">
+                {data?.active_products ?? 0}
+              </div>
+              <div className="text-xs text-cc-muted mt-1">
+                {data?.total_products ?? 0} total · {data?.pending_moderation_products ?? 0} pending review
+              </div>
             </Card>
             <Card className="p-5">
-              <div className="text-xs font-semibold text-cc-muted">Pending Orders</div>
-              <div className="font-display text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">{data?.pending_orders_count ?? 0}</div>
-              <div className="text-xs text-cc-muted mt-1">{data?.total_orders_count ?? 0} lifetime orders</div>
+              <div className="text-xs font-semibold text-cc-muted">Orders Needing Action</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-amber-700 mt-1 tabular-nums">
+                {data?.pending_acceptance_count ?? 0}
+              </div>
+              <div className="text-xs text-cc-muted mt-1">
+                {data?.in_progress_orders_count ?? 0} in progress · {data?.total_orders_count ?? 0} total
+              </div>
             </Card>
             <Card className="p-5">
               <div className="text-xs font-semibold text-cc-muted">Net Completed Earnings</div>
-              <div className="font-display text-2xl font-extrabold text-cc-primary mt-1 tabular-nums">{formatINRCompact(data?.total_net_earnings)}</div>
-              <div className="text-xs text-cc-muted mt-1">{data?.completed_orders_count ?? 0} completed</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-cc-primary mt-1 tabular-nums">
+                {formatINRCompact(data?.total_net_earnings)}
+              </div>
+              <div className="text-xs text-cc-muted mt-1">
+                {formatINRCompact(data?.pending_payout_amount)} pending ledger payout
+              </div>
             </Card>
             <Card className="p-5">
-              <div className="text-xs font-semibold text-cc-muted">Buyer Rating</div>
-              <div className="font-display text-2xl font-extrabold text-cc-text mt-1 tabular-nums">
+              <div className="text-xs font-semibold text-cc-muted">Rating & Buyer Enquiries</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold text-cc-text mt-1 tabular-nums">
                 {data?.rating_count > 0 ? `${Number(data.rating_avg).toFixed(1)}★` : 'New'}
               </div>
-              <div className="text-xs text-cc-muted mt-1">{data?.rating_count ?? 0} verified reviews</div>
+              <div className="text-xs text-cc-muted mt-1">
+                {data?.unread_messages ?? 0} unread msg · {data?.open_quotes_count ?? 0} open quotes
+              </div>
             </Card>
           </div>
         )}
 
-        {data?.low_stock_alerts?.length > 0 && (
-          <Card className="p-5 border-amber-200 bg-amber-50/60 space-y-2">
-            <div className="font-display font-bold text-sm text-amber-950 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-700" /> Low Stock Alerts
+        {/* Operational Grid: Actionable Orders + Quick Tools & Stock Health */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <Card className="p-6 lg:col-span-7 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold text-cc-text">Orders Requiring Action</h3>
+                <p className="text-xs text-cc-muted">Accept, process, or dispatch directly from your dashboard</p>
+              </div>
+              <Link to="/farmer/orders" className="text-xs font-semibold text-cc-primary hover:underline inline-flex items-center gap-1">
+                All orders <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {data.low_stock_alerts.map((al: any) => (
-                <Link key={al.product_id} to="/farmer/inventory" className="text-xs px-3 py-1.5 rounded-lg bg-white border border-amber-200 font-semibold">
-                  {al.name}: {formatQty(al.available, al.unit)} left
-                </Link>
-              ))}
-            </div>
-          </Card>
-        )}
 
+            {!data?.actionable_orders?.length ? (
+              <EmptyState
+                icon={<ClipboardList className="w-6 h-6" />}
+                title="All incoming orders are handled"
+                description="New buyer orders and bulk requests requiring acceptance or dispatch will appear right here."
+                action={<Link to="/farmer/orders"><Button variant="outline" size="sm">View Order History</Button></Link>}
+              />
+            ) : (
+              <div className="divide-y divide-cc-border">
+                {data.actionable_orders.map((o: any) => (
+                  <div key={o.id} className="py-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div>
+                        <div className="font-bold text-cc-text">{o.order_number}</div>
+                        <div className="text-xs text-cc-muted">{o.items_summary}</div>
+                        <div className="text-[11px] text-cc-muted mt-0.5">
+                          {formatISTDateTime(o.created_at)} · {o.fulfilment_method}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold text-cc-primary tabular-nums">{formatINR(o.farmer_net_amount)} net</div>
+                        <div className="mt-1 flex items-center justify-end gap-1.5">
+                          <StatusBadge status={o.order_status} />
+                          <StatusBadge status={o.payment_status} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {o.order_status === 'pending_acceptance' && (
+                        <>
+                          <Button
+                            size="sm"
+                            loading={quickTransitionMut.isPending}
+                            onClick={() =>
+                              quickTransitionMut.mutate({ id: o.id, next_status: 'accepted', note: 'Accepted from Farmer Dashboard' })
+                            }
+                          >
+                            Accept Order
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            loading={quickTransitionMut.isPending}
+                            onClick={() =>
+                              quickTransitionMut.mutate({ id: o.id, next_status: 'rejected', note: 'Rejected by farmer' })
+                            }
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                      {o.order_status === 'accepted' && (
+                        <Button
+                          size="sm"
+                          loading={quickTransitionMut.isPending}
+                          onClick={() =>
+                            quickTransitionMut.mutate({ id: o.id, next_status: 'processing', note: 'Harvesting & packing produce' })
+                          }
+                        >
+                          Start Processing
+                        </Button>
+                      )}
+                      {o.order_status === 'processing' && (
+                        <Button
+                          size="sm"
+                          loading={quickTransitionMut.isPending}
+                          onClick={() =>
+                            quickTransitionMut.mutate({
+                              id: o.id,
+                              next_status: o.fulfilment_method === 'pickup' ? 'ready_for_pickup' : 'out_for_delivery',
+                              note: o.fulfilment_method === 'pickup' ? 'Ready for buyer pickup' : 'Dispatched for delivery',
+                            })
+                          }
+                        >
+                          {o.fulfilment_method === 'pickup' ? 'Mark Ready for Pickup' : 'Mark Out for Delivery'}
+                        </Button>
+                      )}
+                      {['ready_for_pickup', 'out_for_delivery'].includes(o.order_status) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={quickTransitionMut.isPending}
+                          onClick={() =>
+                            quickTransitionMut.mutate({ id: o.id, next_status: 'delivered', note: 'Delivered to buyer' })
+                          }
+                        >
+                          Mark Delivered
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <div className="lg:col-span-5 space-y-5">
+            {/* Quick Action Tiles */}
+            <Card className="p-5 space-y-3">
+              <h3 className="font-display font-bold text-base text-cc-text">Quick Farm Tools</h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link to="/farmer/products/new" className="p-3.5 rounded-xl border border-cc-border hover:border-cc-primary hover:bg-cc-soft/50 transition-colors">
+                  <PlusCircle className="w-5 h-5 text-cc-primary mb-1.5" />
+                  <div className="font-bold text-xs text-cc-text">Add Produce</div>
+                  <div className="text-[11px] text-cc-muted">With AI grade & price</div>
+                </Link>
+                <Link to="/farmer/ai-insights" className="p-3.5 rounded-xl border border-cc-border hover:border-cc-primary hover:bg-cc-soft/50 transition-colors">
+                  <Sparkles className="w-5 h-5 text-cc-primary mb-1.5" />
+                  <div className="font-bold text-xs text-cc-text">AI Insights</div>
+                  <div className="text-[11px] text-cc-muted">Demand & shortage risks</div>
+                </Link>
+                <Link to="/farmer/earnings" className="p-3.5 rounded-xl border border-cc-border hover:border-cc-primary hover:bg-cc-soft/50 transition-colors">
+                  <IndianRupee className="w-5 h-5 text-cc-primary mb-1.5" />
+                  <div className="font-bold text-xs text-cc-text">Earnings Ledger</div>
+                  <div className="text-[11px] text-cc-muted">Sales & demo payouts</div>
+                </Link>
+                <Link to="/farmer/messages" className="p-3.5 rounded-xl border border-cc-border hover:border-cc-primary hover:bg-cc-soft/50 transition-colors">
+                  <MessageSquare className="w-5 h-5 text-cc-primary mb-1.5" />
+                  <div className="font-bold text-xs text-cc-text">Buyer Messages</div>
+                  <div className="text-[11px] text-cc-muted">{data?.unread_messages ?? 0} unread enquiries</div>
+                </Link>
+              </div>
+            </Card>
+
+            {/* Inventory Health */}
+            <Card className="p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display font-bold text-base text-cc-text">Inventory Health</h3>
+                <Link to="/farmer/inventory" className="text-xs font-semibold text-cc-primary hover:underline">Manage</Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="font-display font-extrabold text-base text-emerald-800 tabular-nums">
+                    {data?.inventory_summary?.healthy ?? 0}
+                  </div>
+                  <div className="text-[11px] text-emerald-900">Healthy</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                  <div className="font-display font-extrabold text-base text-amber-800 tabular-nums">
+                    {data?.inventory_summary?.low_stock ?? 0}
+                  </div>
+                  <div className="text-[11px] text-amber-900">Low Stock</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200">
+                  <div className="font-display font-extrabold text-base text-red-800 tabular-nums">
+                    {data?.inventory_summary?.sold_out ?? 0}
+                  </div>
+                  <div className="text-[11px] text-red-900">Sold Out</div>
+                </div>
+              </div>
+
+              {data?.low_stock_alerts?.length > 0 && (
+                <div className="pt-1 space-y-1.5">
+                  <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700" /> Restock recommended:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {data.low_stock_alerts.map((al: any) => (
+                      <Link
+                        key={al.product_id}
+                        to="/farmer/inventory"
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-950"
+                      >
+                        {al.name}: {formatQty(al.available, al.unit)}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
+        </div>
+
+        {/* Product Revenue Chart (Real DB Order Data) */}
+        <Card className="p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="font-display text-lg font-bold text-cc-text flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-cc-primary" /> Produce Sales Revenue (INR)
+              </h3>
+              <p className="text-xs text-cc-muted">Calculated from actual non-cancelled buyer orders</p>
+            </div>
+            <Link to="/farmer/earnings" className="text-xs font-semibold text-cc-primary hover:underline">
+              Full financial ledger
+            </Link>
+          </div>
+          {data?.product_sales_chart?.length > 0 ? (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.product_sales_chart}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E7DF" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(v: any) => [formatINR(v), 'Gross Item Sales']} />
+                  <Bar dataKey="revenue" fill="#1E5B42" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-sm text-cc-muted">
+              No completed or active item sales yet—your product revenue breakdown will chart here automatically once orders arrive.
+            </p>
+          )}
+        </Card>
+
+        {/* Recent Orders Overview */}
         <Card className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display text-lg font-bold">Recent Incoming Orders</h3>
+            <h3 className="font-display text-lg font-bold">Recent Orders</h3>
             <Link to="/farmer/orders" className="text-sm font-semibold text-cc-primary hover:underline">Manage all orders</Link>
           </div>
           {!data?.recent_orders?.length ? (
@@ -134,10 +419,14 @@ export function FarmerDashboardPage() {
                 <div key={o.id} className="py-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
                     <div className="font-bold">{o.order_number}</div>
-                    <div className="text-xs text-cc-muted">{formatISTDateTime(o.created_at)} · {o.fulfilment_method}</div>
+                    <div className="text-xs text-cc-muted">
+                      {o.items_summary ? `${o.items_summary} · ` : ''}
+                      {formatISTDateTime(o.created_at)} · {o.fulfilment_method}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={o.order_status} />
+                    <StatusBadge status={o.payment_status} />
                     <span className="font-bold text-cc-primary tabular-nums">{formatINR(o.farmer_net_amount)}</span>
                   </div>
                 </div>

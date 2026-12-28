@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.models.ai import QualityAssessment
 from app.models.catalog import Category, Product, ProductImage, ProductInventory
 from app.models.commerce import Order, OrderItem
-from app.models.engagement import QuoteRequest
+from app.models.engagement import Conversation, Message, Notification, QuoteRequest
 from app.models.finance import FarmerPayout
 from app.models.system import PlatformSetting
 from app.models.user import Farm, FarmerProfile, User, VerificationDocument
@@ -294,12 +294,26 @@ def get_farmer_dashboard(
         select(Product).options(joinedload(Product.inventory)).where(Product.farmer_id == fp.id)
     ).all()
     orders = db.scalars(
-        select(Order).where(Order.farmer_id == fp.id).order_by(Order.created_at.desc())
-    ).all()
+        select(Order)
+        .options(joinedload(Order.items))
+        .where(Order.farmer_id == fp.id)
+        .order_by(Order.created_at.desc())
+    ).unique().all()
 
+    pending_acceptance = [o for o in orders if o.order_status == "pending_acceptance"]
+    in_progress = [
+        o for o in orders if o.order_status in ("accepted", "processing", "ready_for_pickup", "out_for_delivery")
+    ]
     pending_orders = [o for o in orders if o.order_status in ("pending_acceptance", "accepted", "processing")]
     delivered_orders = [o for o in orders if o.order_status in ("delivered", "completed")]
     total_net_earnings = sum((Decimal(o.farmer_net_amount) for o in delivered_orders), Decimal("0.00"))
+
+    payouts = db.scalars(select(FarmerPayout).where(FarmerPayout.farmer_id == fp.id)).all()
+    pending_payout = sum(
+        (Decimal(p.net_amount) for p in payouts if p.status in ("pending", "scheduled")),
+        Decimal("0.00"),
+    )
+
     low_stock = [
         {
             "product_id": p.id,
@@ -310,29 +324,98 @@ def get_farmer_dashboard(
         for p in products
         if p.inventory and p.inventory.available_quantity <= p.inventory.low_stock_threshold
     ]
+    sold_out_count = sum(
+        1 for p in products if p.listing_status == "sold_out" or (p.inventory and p.inventory.available_quantity <= 0)
+    )
+    in_stock_count = max(0, len(products) - len(low_stock))
+
+    # Aggregate real revenue & quantity per product from non-cancelled/rejected orders
+    prod_perf: dict[str, dict] = {}
+    for o in orders:
+        if o.order_status in ("cancelled", "rejected"):
+            continue
+        for item in o.items:
+            key = item.product_name_snapshot
+            if key not in prod_perf:
+                prod_perf[key] = {"name": key, "revenue": 0.0, "orders": 0, "quantity": 0.0, "unit": item.unit_snapshot}
+            prod_perf[key]["revenue"] = round(prod_perf[key]["revenue"] + float(item.line_total), 2)
+            prod_perf[key]["orders"] += 1
+            prod_perf[key]["quantity"] = round(prod_perf[key]["quantity"] + float(item.quantity), 2)
+
+    sales_chart = sorted(prod_perf.values(), key=lambda x: x["revenue"], reverse=True)[:6]
+
     unread_notifs = db.scalar(
-        select(func.count()).select_from(
-            __import__("app.models.engagement", fromlist=["Notification"]).Notification
-        ).where(
-            __import__("app.models.engagement", fromlist=["Notification"]).Notification.user_id == current_user.id,
-            __import__("app.models.engagement", fromlist=["Notification"]).Notification.is_read == False,
+        select(func.count()).select_from(Notification).where(
+            Notification.user_id == current_user.id,
+            Notification.is_read == False,
         )
     ) or 0
+
+    unread_messages = db.scalar(
+        select(func.count())
+        .select_from(Message)
+        .join(Conversation, Message.conversation_id == Conversation.id)
+        .where(
+            Conversation.farmer_user_id == current_user.id,
+            Message.sender_id != current_user.id,
+            Message.is_read == False,
+        )
+    ) or 0
+
+    open_quotes = db.scalar(
+        select(func.count()).select_from(QuoteRequest).where(
+            QuoteRequest.farmer_id == fp.id,
+            QuoteRequest.status == "pending",
+        )
+    ) or 0
+
+    primary_farm = fp.farms[0] if fp.farms else None
+    actionable = pending_acceptance + in_progress
 
     return {
         "verification_status": fp.verification_status,
         "onboarding_completed": fp.onboarding_completed,
+        "has_documents": len(fp.verification_documents) > 0,
+        "farm_name": primary_farm.farm_name if primary_farm else None,
+        "location_label": f"{fp.village}, {fp.district}, {fp.state}".strip(", ") if fp.district else "",
+        "pincode": fp.pincode,
         "farm_count": len(fp.farms),
         "total_products": len(products),
         "active_products": sum(1 for p in products if p.listing_status == "active"),
+        "pending_moderation_products": sum(1 for p in products if p.listing_status == "pending_moderation"),
         "pending_orders_count": len(pending_orders),
+        "pending_acceptance_count": len(pending_acceptance),
+        "in_progress_orders_count": len(in_progress),
         "total_orders_count": len(orders),
         "completed_orders_count": len(delivered_orders),
         "total_net_earnings": float(total_net_earnings),
+        "pending_payout_amount": float(pending_payout),
         "rating_avg": float(fp.rating_avg),
         "rating_count": fp.rating_count,
         "low_stock_alerts": low_stock,
+        "inventory_summary": {
+            "healthy": in_stock_count,
+            "low_stock": len(low_stock),
+            "sold_out": sold_out_count,
+        },
         "unread_notifications": unread_notifs,
+        "unread_messages": unread_messages,
+        "open_quotes_count": open_quotes,
+        "product_sales_chart": sales_chart,
+        "actionable_orders": [
+            {
+                "id": o.id,
+                "order_number": o.order_number,
+                "order_status": o.order_status,
+                "payment_status": o.payment_status,
+                "total_amount": float(o.total_amount),
+                "farmer_net_amount": float(o.farmer_net_amount),
+                "fulfilment_method": o.fulfilment_method,
+                "items_summary": ", ".join(f"{it.product_name_snapshot} ({float(it.quantity):g} {it.unit_snapshot})" for it in o.items[:3]),
+                "created_at": o.created_at.isoformat(),
+            }
+            for o in actionable[:6]
+        ],
         "recent_orders": [
             {
                 "id": o.id,
@@ -342,6 +425,7 @@ def get_farmer_dashboard(
                 "total_amount": float(o.total_amount),
                 "farmer_net_amount": float(o.farmer_net_amount),
                 "fulfilment_method": o.fulfilment_method,
+                "items_summary": ", ".join(f"{it.product_name_snapshot} ({float(it.quantity):g} {it.unit_snapshot})" for it in o.items[:3]),
                 "created_at": o.created_at.isoformat(),
             }
             for o in orders[:5]
